@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Contador Rápido</title>
+<style>
+:root{--bg:#101827;--panel:#1b2638;--text:#f8fafc;--muted:#a8b4c7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom);min-height:100dvh}
+main{max-width:650px;margin:auto;display:flex;flex-direction:column;min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 4px 2px}
+h1{font-size:1.1rem;letter-spacing:.02em;margin:0;font-weight:750}
+.total{background:#263449;border:1px solid #34445b;border-radius:14px;padding:7px 13px;display:flex;align-items:center;gap:8px}
+.total span{color:var(--muted);font-size:.75rem;font-weight:650;text-transform:uppercase;letter-spacing:.07em}
+.total strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1;grid-auto-rows:minmax(140px,1fr)}
+.tile{position:relative;border:0;border-radius:22px;color:white;min-height:140px;padding:14px 14px 12px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;box-shadow:inset 0 -5px 0 #0002,0 4px 12px #0002;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+.tile:active{transform:scale(.975);filter:brightness(.88)}
+.tile .label{font-size:clamp(1.1rem,4.8vw,1.45rem);font-weight:850;line-height:1.12;letter-spacing:.005em}
+.tile .count{font-size:clamp(3.1rem,13vw,5rem);font-weight:900;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.06em}
+.tile .hint{font-size:.68rem;font-weight:750;opacity:.85;letter-spacing:.09em;text-transform:uppercase}
+.curativo{background:#16866f}.sutura{background:#2867d7}.imobilizacao{background:#a45bd0}.remocao{background:#e07824}.outros{background:#52647c}
+.tile .count{align-self:flex-end}
+footer{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:2px 0 8px}
+footer button{min-height:48px;border:0;border-radius:13px;font-size:.9rem;font-weight:800;touch-action:manipulation}
+#undo{background:#334155;color:#f8fafc}#history{background:#263449;color:#e2e8f0}
+#historyBox{display:none;background:#1b2638;border:1px solid #34445b;border-radius:14px;padding:12px;max-height:190px;overflow:auto}
+#historyBox.open{display:block}
+#historyBox h2{margin:0 0 8px;font-size:.9rem}
+#historyList{list-style:none;padding:0;margin:0}
+#historyList li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #334155;font-size:.82rem;gap:8px}
+#historyList li:last-child{border-bottom:0}
+#clear{width:100%;background:#7f2934;color:#fff;min-height:43px;border:0;border-radius:12px;font-weight:800;margin-bottom:7px}
+small.note{color:#8290a5;text-align:center;font-size:.68rem;padding-bottom:4px}
+@media(max-height:700px){.grid{grid-auto-rows:minmax(115px,1fr)}.tile{min-height:115px;padding:11px}.tile .count{font-size:clamp(2.8rem,11vw,4rem)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>CONTADOR RÁPIDO</h1>
+  <div class="total"><span>Total</span><strong id="total">0</strong></div>
+</header>
+<div class="grid" id="grid" aria-label="Botões de contagem">
+  <button class="tile curativo" data-type="Curativo"><span class="label">CURATIVO</span><span class="count">0</span><span class="hint">Toque para +1</span></button>
+  <button class="tile sutura" data-type="Sutura"><span class="label">SUTURA</span><span class="count">0</span><span class="hint">Toque para +1</span></button>
+  <button class="tile imobilizacao" data-type="Imobilização"><span class="label">IMOBILIZAÇÃO</span><span class="count">0</span><span class="hint">Toque para +1</span></button>
+  <button class="tile remocao" data-type="Remoção"><span class="label">REMOÇÃO</span><span class="count">0</span><span class="hint">Toque para +1</span></button>
+  <button class="tile outros" data-type="Outros" style="grid-column:1/-1;min-height:110px"><span class="label">OUTROS</span><span class="count">0</span><span class="hint">Toque para +1</span></button>
+</div>
+<footer>
+<button id="undo">↶ DESFAZER ÚLTIMO</button>
+<button id="history">▤ HISTÓRICO</button>
+</footer>
+<div id="historyBox"><h2>Últimas ações</h2><ul id="historyList"></ul><button id="clear">LIMPAR CONTAGEM E HISTÓRICO</button></div>
+<small class="note">Toque grande • Vibração • Salvo automaticamente neste aparelho</small>
+</main>
+<script>
+(() => {
+const types=["Curativo","Sutura","Imobilização","Remoção","Outros"], key="contador-rapido-v2";
+let state={counts:Object.fromEntries(types.map(t=>[t,0])),history:[]};
+try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.counts&&Array.isArray(saved.history))state=saved}catch(e){}
+const totalEl=document.getElementById("total"), historyBox=document.getElementById("historyBox"), historyList=document.getElementById("historyList");
+function buzz(kind){try{if(navigator.vibrate)navigator.vibrate(kind==="add"?28:kind==="minus"?[18,35,18]:[45,30,45])}catch(e){}}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){}}
+function total(){return types.reduce((s,t)=>s+(Number(state.counts[t])||0),0)}
+function time(ts){const d=new Date(ts);return isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+function render(){
+ totalEl.textContent=total();
+ document.querySelectorAll(".tile").forEach(btn=>{const t=btn.dataset.type;btn.querySelector(".count").textContent=state.counts[t]||0});
+ historyList.innerHTML="";
+ if(!state.history.length){const li=document.createElement("li");li.textContent="Ainda não há registros.";historyList.append(li)}
+ state.history.slice(0,80).forEach(e=>{const li=document.createElement("li"),a=document.createElement("span"),b=document.createElement("time");a.textContent=e.action+" · "+e.type;b.textContent=time(e.time);li.append(a,b);historyList.append(li)});
+}
+document.querySelectorAll(".tile").forEach(btn=>btn.addEventListener("click",()=>{
+ const t=btn.dataset.type;state.counts[t]=(Number(state.counts[t])||0)+1;
+ state.history.unshift({type:t,action:"+1",time:new Date().toISOString()});state.history=state.history.slice(0,300);
+ buzz("add");save();render();
+}));
+document.getElementById("undo").addEventListener("click",()=>{
+ const e=state.history.find(x=>x.action==="+1"||x.action==="−1 (correção)");
+ if(!e){buzz("minus");return}
+ if(e.action==="+1")state.counts[e.type]=Math.max(0,(Number(state.counts[e.type])||0)-1);
+ else state.counts[e.type]=(Number(state.counts[e.type])||0)+1;
+ state.history.splice(state.history.indexOf(e),1);
+ state.history.unshift({type:e.type,action:"Desfeito "+e.action,time:new Date().toISOString()});
+ buzz("minus");save();render();
+});
+document.getElementById("history").addEventListener("click",()=>historyBox.classList.toggle("open"));
+document.getElementById("clear").addEventListener("click",()=>{
+ if(!confirm("Apagar todas as contagens e o histórico?"))return;
+ state={counts:Object.fromEntries(types.map(t=>[t,0])),history:[]};buzz("clear");save();render();
+});
+render();
+})();
+</script>
+</body>
+</html>
